@@ -1,0 +1,14 @@
+[package]
+name = "rust-desktop-html"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Lightweight native Rust desktop app hosting an embedded HTML/CSS/JS frontend over wry + tao with IPC into Tokio and macOS local AI."
+
+[dependencies]
+macos-local-ai = { path = "../macos-local-ai" }
+tokio-backpressure = { path = "../tokio-backpressure" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+serde_json = "1"
+tao = "0.30"
+wry = "0.47"

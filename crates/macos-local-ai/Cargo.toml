@@ -1,0 +1,8 @@
+[package]
+name = "macos-local-ai"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Zero-dependency Rust FFI bridge to Apple's on-device NaturalLanguage framework (language detection, sentiment, and named entities)."
+
+[dependencies]

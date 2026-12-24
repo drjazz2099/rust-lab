@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tokio-backpressure",
+    "crates/macos-local-ai",
+    "crates/rust-desktop-html",
+]

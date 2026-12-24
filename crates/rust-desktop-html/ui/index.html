@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>rust-lab desktop</title>
+  <style>
+    :root {
+      --bg: #fafaf9;
+      --card: #ffffff;
+      --ink: #171717;
+      --muted: #525252;
+      --line: #e5e5e5;
+      --accent: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 32px;
+      line-height: 1.5;
+    }
+    header { margin-bottom: 24px; }
+    h1 { margin: 0 0 6px; font-size: 1.75rem; letter-spacing: -0.02em; }
+    .meta { font-size: 0.875rem; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 22px;
+    }
+    h2 { margin: 0 0 10px; font-size: 1.05rem; }
+    textarea {
+      width: 100%;
+      font: inherit;
+      padding: 10px;
+      border: 1px solid var(--line);
+      min-height: 88px;
+      margin-bottom: 10px;
+      resize: vertical;
+    }
+    button {
+      font: inherit;
+      font-size: 0.875rem;
+      padding: 7px 14px;
+      background: var(--ink);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      margin-left: 6px;
+    }
+    button:hover { opacity: 0.9; }
+    pre {
+      margin: 12px 0 0;
+      padding: 12px;
+      background: #f5f5f4;
+      border: 1px solid var(--line);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      min-height: 90px;
+    }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>rust-lab · Native Desktop Shell</h1>
+    <div id="sysMeta" class="meta">Connecting to Rust IPC...</div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. On-Device macOS AI (<code>NaturalLanguage.framework</code>)</h2>
+      <textarea id="aiInput">Jazz Kang had a great morning exploring on-device AI in Zurich with Apple.</textarea>
+      <button id="analyzeBtn" type="button">Analyze locally in Rust</button>
+      <pre id="aiOutput">Waiting...</pre>
+    </section>
+
+    <section class="card">
+      <h2>2. Tokio Backpressure Probe</h2>
+      <p class="meta">Runs 16 async jobs across 2 workers (every 6th job times out at 80ms) on a real Tokio runtime.</p>
+      <button id="runSmallBtn" type="button">Run cap=2</button>
+      <button id="runLargeBtn" class="secondary" type="button">Run cap=32</button>
+      <pre id="tokioOutput">Click a button to run...</pre>
+    </section>
+  </div>
+
+  <script>
+    const pending = new Map();
+    let seq = 1;
+
+    window.__rustLabReceive = function (msg) {
+      const resolver = pending.get(msg.id);
+      if (resolver) {
+        pending.delete(msg.id);
+        resolver(msg);
+      }
+    };
+
+    function callRust(cmd, extra = {}) {
+      const id = seq++;
+      return new Promise((resolve) => {
+        pending.set(id, resolve);
+        window.ipc.postMessage(JSON.stringify({ id, cmd, ...extra }));
+      });
+    }
+
+    (async () => {
+      const sys = await callRust('system_info');
+      const el = document.getElementById('sysMeta');
+      if (sys.ok) {
+        el.textContent = `${sys.data.os} (${sys.data.arch}) · ${sys.data.engine}`;
+      } else {
+        el.textContent = sys.error || 'IPC unavailable';
+      }
+    })();
+
+    document.getElementById('analyzeBtn').addEventListener('click', async () => {
+      const out = document.getElementById('aiOutput');
+      out.textContent = 'Running NaturalLanguage.framework...';
+      const text = document.getElementById('aiInput').value;
+      const res = await callRust('analyze_text', { text });
+      out.textContent = JSON.stringify(res.ok ? res.data : { error: res.error }, null, 2);
+    });
+
+    async function runProbe(capacity) {
+      const out = document.getElementById('tokioOutput');
+      out.textContent = `Running Tokio pipeline (cap=${capacity})...`;
+      const res = await callRust('run_backpressure', { channel_capacity: capacity, total_jobs: 16 });
+      out.textContent = JSON.stringify(res.ok ? res.data : { error: res.error }, null, 2);
+    }
+
+    document.getElementById('runSmallBtn').addEventListener('click', () => runProbe(2));
+    document.getElementById('runLargeBtn').addEventListener('click', () => runProbe(32));
+  </script>
+</body>
+</html>

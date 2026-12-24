@@ -1,0 +1,9 @@
+[package]
+name = "tokio-backpressure"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bounded Tokio mpsc backpressure, timeout isolation, and cooperative graceful shutdown lab."
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
