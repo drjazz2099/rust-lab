@@ -139,22 +139,40 @@ fn redact_ibans(input: &str, findings: &mut Vec<Finding>) -> String {
             && chars[idx + 2].1.is_ascii_digit()
             && chars[idx + 3].1.is_ascii_digit()
         {
+            let is_iban_char = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit();
             let mut end = idx + 4;
             let mut compact_len = 4;
+            let mut last_valid_end: Option<usize> = None;
+
             while end < chars.len() && compact_len <= 34 {
                 let c = chars[end].1;
-                if c.is_ascii_alphanumeric() {
+                if is_iban_char(c) {
                     compact_len += 1;
                     end += 1;
-                } else if c == ' ' && end + 1 < chars.len() && chars[end + 1].1.is_ascii_alphanumeric() {
-                    // Only consume a single space if the next group looks like a 4-char IBAN chunk.
+                    if compact_len >= 15 {
+                        let next_ok = end == chars.len() || !chars[end].1.is_ascii_alphanumeric();
+                        if next_ok {
+                            let end_byte = if end < chars.len() {
+                                chars[end].0
+                            } else {
+                                input.len()
+                            };
+                            if is_valid_iban(&input[byte_pos..end_byte]) {
+                                last_valid_end = Some(end);
+                            }
+                        }
+                    }
+                } else if c == ' ' && end + 1 < chars.len() && is_iban_char(chars[end + 1].1) {
+                    // Only consume a single space if the next group looks like an IBAN chunk (<= 4 uppercase/digit chars).
                     let mut look = end + 1;
                     let mut group = 0;
-                    while look < chars.len() && chars[look].1.is_ascii_alphanumeric() && group < 5 {
+                    while look < chars.len() && is_iban_char(chars[look].1) && group < 5 {
                         look += 1;
                         group += 1;
                     }
-                    if group <= 4 && compact_len + group <= 34 {
+                    let group_bounded =
+                        look == chars.len() || !chars[look].1.is_ascii_alphanumeric();
+                    if group > 0 && group <= 4 && group_bounded && compact_len + group <= 34 {
                         end += 1;
                     } else {
                         break;
@@ -163,17 +181,20 @@ fn redact_ibans(input: &str, findings: &mut Vec<Finding>) -> String {
                     break;
                 }
             }
-            let end_byte = if end < chars.len() { chars[end].0 } else { input.len() };
-            let candidate = &input[byte_pos..end_byte];
-            let next_ok = end == chars.len() || !chars[end].1.is_ascii_alphanumeric();
-            if next_ok && is_valid_iban(candidate) {
+            if let Some(valid_end) = last_valid_end {
+                let end_byte = if valid_end < chars.len() {
+                    chars[valid_end].0
+                } else {
+                    input.len()
+                };
+                let candidate = &input[byte_pos..end_byte];
                 findings.push(Finding {
                     kind: "iban",
                     original: candidate.to_string(),
                     replacement: "[REDACTED_IBAN]",
                 });
                 out.push_str("[REDACTED_IBAN]");
-                idx = end;
+                idx = valid_end;
                 continue;
             }
         }
@@ -225,7 +246,11 @@ fn looks_like_email(tok: &str) -> bool {
         && domain.contains('.')
         && !domain.starts_with('.')
         && !domain.ends_with('.')
-        && domain.rsplit('.').next().map(|tld| tld.len() >= 2).unwrap_or(false)
+        && domain
+            .rsplit('.')
+            .next()
+            .map(|tld| tld.len() >= 2)
+            .unwrap_or(false)
 }
 
 fn redact_phones(input: &str, findings: &mut Vec<Finding>) -> String {
@@ -254,7 +279,11 @@ fn redact_phones(input: &str, findings: &mut Vec<Finding>) -> String {
                 }
             }
             if (9..=15).contains(&digits) {
-                let end_byte = if end < chars.len() { chars[end].0 } else { input.len() };
+                let end_byte = if end < chars.len() {
+                    chars[end].0
+                } else {
+                    input.len()
+                };
                 let candidate = &input[byte_pos..end_byte];
                 findings.push(Finding {
                     kind: "phone",
@@ -296,7 +325,11 @@ mod tests {
     fn redacts_mixed_log_line_without_false_positives() {
         let line = "Order 42019 for alex@example.com, AHV 756.9217.0769.85, IBAN CH93 0076 2011 6238 5295 7, tel +41 44 000 00 00.";
         let res = redact(line);
-        assert!(res.text.contains("Order 42019"), "order id should remain: {}", res.text);
+        assert!(
+            res.text.contains("Order 42019"),
+            "order id should remain: {}",
+            res.text
+        );
         assert!(res.text.contains("[REDACTED_EMAIL]"));
         assert!(res.text.contains("[REDACTED_AHV]"));
         assert!(res.text.contains("[REDACTED_IBAN]"));
@@ -310,5 +343,17 @@ mod tests {
         let res = redact(line);
         assert_eq!(res.text, line);
         assert!(res.findings.is_empty());
+    }
+
+    #[test]
+    fn redacts_unpunctuated_iban_followed_by_short_words() {
+        let line = "Please do not paste CH93 0076 2011 6238 5295 7 or AHV 756.9217.0769.85 in chat";
+        let res = redact(line);
+        assert!(
+            res.text.contains("[REDACTED_IBAN] or AHV [REDACTED_AHV]"),
+            "got: {}",
+            res.text
+        );
+        assert_eq!(res.findings.len(), 2);
     }
 }

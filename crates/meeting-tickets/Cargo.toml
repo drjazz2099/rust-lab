@@ -1,0 +1,21 @@
+[package]
+name = "meeting-tickets"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Listen to open meeting conversations, redact PII locally, and draft reviewed GitHub tickets."
+
+[features]
+default = []
+live-mic = ["dep:cpal"]
+desktop = ["dep:tao", "dep:wry"]
+full = ["live-mic", "desktop"]
+
+[dependencies]
+pii-redactor = { path = "../pii-redactor" }
+voice-capture = { path = "../voice-capture" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = { version = "0.15", optional = true }
+tao = { version = "0.30", optional = true }
+wry = { version = "0.47", optional = true }

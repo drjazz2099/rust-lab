@@ -21,6 +21,7 @@ jobs:
           -p pii-redactor
           -p wasm-policy-check
           -p voice-capture
+          -p meeting-tickets
       - name: Verify WASM target builds cleanly
         run: cargo check -p wasm-policy-check --target wasm32-unknown-unknown
 
@@ -31,5 +32,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Run full workspace tests (incl. NaturalLanguage.framework & Swiss German)
         run: cargo test --workspace -- --nocapture
-      - name: Check native desktop shell compiles
-        run: cargo check -p rust-desktop-html
+      - name: Check native desktop shells and live-mic compile
+        run: >
+          cargo check -p rust-desktop-html &&
+          cargo check -p meeting-tickets --features full
