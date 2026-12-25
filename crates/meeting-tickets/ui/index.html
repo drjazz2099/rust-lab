@@ -89,7 +89,7 @@
       border-color: var(--accent);
     }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    textarea, input[type="text"] {
+    textarea, input[type="text"], select {
       width: 100%;
       font: inherit;
       font-size: 0.88rem;
@@ -97,6 +97,11 @@
       border: 1px solid var(--line);
       background: #fff;
       color: var(--ink);
+    }
+    select.locale-select {
+      width: auto;
+      padding: 6px 10px;
+      font-size: 0.82rem;
     }
     textarea.transcript {
       min-height: 270px;
@@ -191,6 +196,7 @@
     <div class="pills">
       <span id="micPill" class="pill">Mic: checking...</span>
       <span id="sttPill" class="pill">STT: checking...</span>
+      <span id="nlPill" class="pill">NL AI: checking...</span>
       <span id="ghPill" class="pill">gh CLI: checking...</span>
     </div>
   </header>
@@ -200,11 +206,18 @@
       <h2>1. Meeting Capture &amp; Transcript</h2>
       <div class="toolbar">
         <button id="micBtn" type="button">Start Listening</button>
+        <select id="localeSelect" class="locale-select" title="Apple Speech recognition locale">
+          <option value="en-GB" selected>en-GB (On-Device)</option>
+          <option value="en-US">en-US (On-Device)</option>
+          <option value="de-CH">de-CH (Swiss German)</option>
+          <option value="de-DE">de-DE (German)</option>
+        </select>
         <button id="demoBtn" type="button" class="secondary">Load Zurich Demo</button>
         <button id="extractBtn" type="button" class="accent">Extract Draft Tickets</button>
       </div>
-      <div id="statusBar" class="status-bar">Ready. Record from your microphone or paste a meeting transcript below.</div>
+      <div id="statusBar" class="status-bar">Ready. Record from your microphone using Apple Speech AI, or paste a transcript below.</div>
       <textarea id="transcriptInput" class="transcript" placeholder="[09:05] Speaker: Action item: fix the timeout bug..."></textarea>
+      <div id="nlBox" class="status-bar" style="display:none;margin-top:10px;margin-bottom:0;"></div>
       <div id="redactionBox" class="redaction-box" style="display:none;"></div>
     </section>
 
@@ -287,6 +300,20 @@
         redactionBox.innerHTML = 'PII scan complete: 0 sensitive identifiers detected.';
       }
 
+      const nlBox = document.getElementById('nlBox');
+      if (report.nl_analysis) {
+        const nl = report.nl_analysis;
+        const entitySummary = (nl.entities || [])
+          .slice(0, 6)
+          .map((e) => `${e.text} (${e.kind})`)
+          .join(', ');
+        nlBox.style.display = 'block';
+        nlBox.className = 'status-bar ok';
+        nlBox.textContent = `${nl.backend}: lang=${nl.language} (${Math.round((nl.language_confidence || 0) * 100)}%)${entitySummary ? ' · entities: ' + entitySummary : ''}`;
+      } else {
+        nlBox.style.display = 'none';
+      }
+
       renderTickets();
     }
 
@@ -342,8 +369,9 @@
       });
     }
 
-    async function init() {
-      const caps = await callRust('capabilities');
+    async function refreshCapabilities() {
+      const locale = document.getElementById('localeSelect').value;
+      const caps = await callRust('capabilities', { locale });
       if (!caps.ok) return;
 
       const micPill = document.getElementById('micPill');
@@ -364,6 +392,15 @@
         sttPill.textContent = 'STT: transcript mode';
       }
 
+      const nlPill = document.getElementById('nlPill');
+      if (caps.macos_nl_available) {
+        nlPill.className = 'pill ok';
+        nlPill.textContent = 'NL AI: Apple NaturalLanguage';
+      } else {
+        nlPill.className = 'pill';
+        nlPill.textContent = 'NL AI: portable rules';
+      }
+
       const ghPill = document.getElementById('ghPill');
       if (caps.gh_available) {
         ghPill.className = 'pill ok';
@@ -373,6 +410,8 @@
         ghPill.textContent = 'gh CLI: dry-run only';
       }
     }
+
+    document.getElementById('localeSelect').addEventListener('change', refreshCapabilities);
 
     document.getElementById('demoBtn').addEventListener('click', async () => {
       setStatus('Loading Zurich engineering standup demo...');
@@ -411,8 +450,9 @@
         }
       } else {
         btn.disabled = true;
-        setStatus('Conditioning audio to 16 kHz mono WAV and running STT...');
-        const res = await callRust('mic_stop');
+        const locale = document.getElementById('localeSelect').value;
+        setStatus(`Conditioning audio to 16 kHz mono WAV and transcribing (${locale})...`);
+        const res = await callRust('mic_stop', { locale });
         btn.disabled = false;
         isRecording = false;
         btn.textContent = 'Start Listening';
@@ -463,7 +503,7 @@
       }
     });
 
-    init();
+    refreshCapabilities();
   </script>
 </body>
 </html>

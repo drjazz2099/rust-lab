@@ -1,6 +1,6 @@
 use meeting_tickets::audio::load_and_condition_wav;
 use meeting_tickets::github::{create_github_issue, render_gh_command, validate_repo_slug};
-use meeting_tickets::stt::{detect_stt_status, transcribe_wav_file};
+use meeting_tickets::stt::{detect_stt_status_for_locale, transcribe_wav_file_with_locale};
 use meeting_tickets::{extract_tickets, ExtractionReport, DEMO_TRANSCRIPT};
 use std::io::Read;
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ struct CliArgs {
     transcript: Option<PathBuf>,
     wav: Option<PathBuf>,
     listen_secs: Option<u64>,
+    lang: Option<String>,
     repo: String,
     json: bool,
     create: bool,
@@ -61,7 +62,7 @@ fn main() -> ExitCode {
         let payload = serde_json::json!({
             "mode": "dry_run",
             "repo": if args.repo.is_empty() { "owner/repo" } else { &args.repo },
-            "stt": detect_stt_status(),
+            "stt": detect_stt_status_for_locale(args.lang.as_deref()),
             "report": report,
             "gh_commands": preview_commands,
         });
@@ -111,6 +112,12 @@ fn parse_args() -> Result<CliArgs, String> {
                 }
                 parsed.listen_secs = Some(secs);
             }
+            "--lang" => {
+                let locale = iter.next().ok_or_else(|| {
+                    "--lang requires a locale (e.g. en-GB, en-US, de-CH)".to_string()
+                })?;
+                parsed.lang = Some(locale);
+            }
             "--repo" => {
                 let slug = iter
                     .next()
@@ -139,7 +146,7 @@ fn parse_args() -> Result<CliArgs, String> {
 
 fn acquire_transcript(args: &CliArgs) -> Result<String, String> {
     if let Some(secs) = args.listen_secs {
-        return listen_and_transcribe(secs);
+        return listen_and_transcribe(secs, args.lang.as_deref());
     }
 
     if let Some(wav_path) = &args.wav {
@@ -158,7 +165,7 @@ fn acquire_transcript(args: &CliArgs) -> Result<String, String> {
             conditioned.conditioned_duration_secs,
             conditioned.sample_rate
         );
-        let result = transcribe_wav_file(&conditioned_path)?;
+        let result = transcribe_wav_file_with_locale(&conditioned_path, args.lang.as_deref())?;
         eprintln!("Transcribed via backend '{}'.", result.backend);
         return Ok(result.text);
     }
@@ -179,7 +186,7 @@ fn acquire_transcript(args: &CliArgs) -> Result<String, String> {
 }
 
 #[cfg(feature = "live-mic")]
-fn listen_and_transcribe(secs: u64) -> Result<String, String> {
+fn listen_and_transcribe(secs: u64, locale: Option<&str>) -> Result<String, String> {
     let conditioned =
         meeting_tickets::mic::record_for_duration(std::time::Duration::from_secs(secs))?;
     let wav_path = std::env::temp_dir().join("meeting-tickets-live.wav");
@@ -195,13 +202,13 @@ fn listen_and_transcribe(secs: u64) -> Result<String, String> {
         conditioned.conditioned_duration_secs,
         wav_path.display()
     );
-    let result = transcribe_wav_file(&wav_path)?;
+    let result = transcribe_wav_file_with_locale(&wav_path, locale)?;
     eprintln!("Transcribed via backend '{}'.", result.backend);
     Ok(result.text)
 }
 
 #[cfg(not(feature = "live-mic"))]
-fn listen_and_transcribe(_secs: u64) -> Result<String, String> {
+fn listen_and_transcribe(_secs: u64, _locale: Option<&str>) -> Result<String, String> {
     Err(
         "live microphone listening requires `--features live-mic` (or `--features full`)"
             .to_string(),
@@ -306,6 +313,15 @@ fn print_human_report(repo: &str, report: &ExtractionReport) {
                 .join(", ")
         }
     );
+    if let Some(nl) = &report.nl_analysis {
+        println!(
+            "Apple NL        : {} (lang={}, conf={:.2}, entities={})",
+            nl.backend,
+            nl.language,
+            nl.language_confidence,
+            nl.entities.len()
+        );
+    }
     println!("Draft tickets   : {}\n", report.tickets.len());
 
     for ticket in &report.tickets {
@@ -338,6 +354,7 @@ OPTIONS:
   --transcript <PATH>    Read a meeting transcript file (or '-' for stdin)
   --wav <PATH>           Condition a WAV file (16 kHz mono via voice-capture) and transcribe
   --listen <SECONDS>     Capture live microphone audio (requires --features live-mic)
+  --lang <LOCALE>        Speech recognition locale (default: en-GB; e.g. en-US, de-CH, de-DE)
   --ui                   Launch the native desktop review window (requires --features desktop)
   --repo <OWNER/REPO>    Target GitHub repository for preview or issue creation
   --create               Explicitly create reviewed issues via `gh issue create` (off by default)

@@ -12,6 +12,7 @@ desktop = ["dep:tao", "dep:wry"]
 full = ["live-mic", "desktop"]
 
 [dependencies]
+macos-local-ai = { path = "../macos-local-ai" }
 pii-redactor = { path = "../pii-redactor" }
 voice-capture = { path = "../voice-capture" }
 serde = { version = "1", features = ["derive"] }

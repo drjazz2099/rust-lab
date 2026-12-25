@@ -13,7 +13,7 @@ A small, curated notebook of hands-on Rust experiments with short notes on why e
 | [`crates/pii-redactor`](crates/pii-redactor) | Zero-dependency deterministic redactor with ISO 7064 IBAN `mod-97`, Swiss AHV/AVS EAN-13, email, and phone checks | Checksum validation kills false positives on order IDs and random digits in logs |
 | [`crates/wasm-policy-check`](crates/wasm-policy-check) | Zero-dependency `#![cfg_attr(target_arch = "wasm32", no_std)]` agent tool-call guardrail compiling to `wasm32-unknown-unknown` | Pure policy checks with zero I/O or network isolate cleanly inside sandboxes or enclaves |
 | [`crates/voice-capture`](crates/voice-capture) | Zero-dependency 16 kHz mono audio conditioning (stereo downmix, linear resampling, RMS silence trimming, PCM WAV encoding) | Keeping DSP hardware-free lets audio preprocessing run in headless CI with zero CoreAudio deps |
-| [`crates/meeting-tickets`](crates/meeting-tickets) | Meeting listener + native `wry` review app + CLI composing `voice-capture`, `pii-redactor`, pluggable STT, and opt-in `gh issue create` | Gating `cpal` and `wry` behind Cargo features keeps the core pipeline portable in headless CI while enabling a full native macOS app |
+| [`crates/meeting-tickets`](crates/meeting-tickets) | Meeting listener + native `wry` review app + CLI composing `voice-capture`, Apple `Speech.framework` + `NaturalLanguage.framework`, `pii-redactor`, and opt-in `gh issue create` | Gating `cpal` and `wry` behind Cargo features keeps the core pipeline portable in headless CI while enabling a zero-API-key native macOS app |
 
 ### Swiss German (`Zürichdütsch`) finding on `NaturalLanguage.framework`
 
