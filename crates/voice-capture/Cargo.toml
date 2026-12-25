@@ -1,0 +1,6 @@
+[package]
+name = "voice-capture"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Zero-dependency 16kHz mono audio conditioning helpers: stereo downmix, linear resampling, RMS silence trimming, and PCM WAV encoding."

@@ -1,0 +1,6 @@
+[package]
+name = "pii-redactor"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Zero-dependency deterministic PII detector and redactor with IBAN mod-97 and Swiss AHV/AVS EAN-13 validation."

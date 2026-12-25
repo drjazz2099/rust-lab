@@ -1,0 +1,9 @@
+[package]
+name = "wasm-policy-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Zero-dependency no_std-friendly deterministic agent tool-call policy evaluator designed for wasm32-unknown-unknown."
+
+[lib]
+crate-type = ["rlib", "cdylib"]

@@ -2,6 +2,10 @@
 resolver = "2"
 members = [
     "crates/tokio-backpressure",
+    "crates/tokio-retry-fanout",
     "crates/macos-local-ai",
     "crates/rust-desktop-html",
+    "crates/pii-redactor",
+    "crates/wasm-policy-check",
+    "crates/voice-capture",
 ]

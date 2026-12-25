@@ -70,4 +70,24 @@ mod tests {
         .expect("german analysis should succeed");
         assert!(german.contains("\"language\":\"de\""), "unexpected JSON: {german}");
     }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn handles_swiss_german_dialect_honestly() {
+        // Real Zurich German (Zürichdütsch) has no ISO code of its own in NLLanguageRecognizer;
+        // verify analysis never panics and record the actual classification & entities.
+        let samples = [
+            "Grüezi mitenand, chönd Si mir bitte helfe? Dä Zug nach Züri fahrt am achti ab.",
+            "Hoi zäme, wie gaht's dir hüt? S Wetter isch mega schön und mir gönd später es Kafi go trinke.",
+        ];
+        for sample in samples {
+            let json = analyze_text_json(sample).expect("swiss german analysis should not panic");
+            println!("Swiss German result: {json}");
+            assert!(json.contains("\"language\":"), "missing language field: {json}");
+            assert!(
+                json.contains("NaturalLanguage.framework"),
+                "expected backend metadata: {json}"
+            );
+        }
+    }
 }

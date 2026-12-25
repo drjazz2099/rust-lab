@@ -1,0 +1,9 @@
+[package]
+name = "tokio-retry-fanout"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bounded Tokio fan-out with deterministic jittered backoff, circuit breaker, and cooperative cancellation."
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

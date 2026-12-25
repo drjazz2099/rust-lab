@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  portable-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Test portable workspace crates
+        run: >
+          cargo test
+          -p tokio-backpressure
+          -p tokio-retry-fanout
+          -p pii-redactor
+          -p wasm-policy-check
+          -p voice-capture
+      - name: Verify WASM target builds cleanly
+        run: cargo check -p wasm-policy-check --target wasm32-unknown-unknown
+
+  macos-workspace:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run full workspace tests (incl. NaturalLanguage.framework & Swiss German)
+        run: cargo test --workspace -- --nocapture
+      - name: Check native desktop shell compiles
+        run: cargo check -p rust-desktop-html
