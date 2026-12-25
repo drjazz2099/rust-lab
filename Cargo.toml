@@ -8,4 +8,5 @@ members = [
     "crates/pii-redactor",
     "crates/wasm-policy-check",
     "crates/voice-capture",
+    "crates/meeting-tickets",
 ]
