@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>ch.drjazz.meeting-tickets</string>
+  <key>CFBundleName</key>
+  <string>meeting-tickets</string>
+  <key>CFBundleDisplayName</key>
+  <string>meeting-tickets</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>meeting-tickets listens to open meeting conversations to draft reviewed GitHub tickets locally.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>meeting-tickets uses Apple on-device Speech Recognition to transcribe meeting audio locally.</string>
+</dict>
+</plist>

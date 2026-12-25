@@ -1354,6 +1354,7 @@ name = "meeting-tickets"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "macos-local-ai",
  "pii-redactor",
  "serde",
  "serde_json",

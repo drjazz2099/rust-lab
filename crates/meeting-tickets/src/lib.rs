@@ -5,6 +5,7 @@
 //! 3. Deterministically extracts structured, deduplicated GitHub ticket drafts in English and German.
 //! 4. Requires explicit human review before generating or executing `gh issue create`.
 
+pub mod apple_speech;
 pub mod audio;
 pub mod github;
 pub mod ipc;
@@ -100,14 +101,31 @@ pub struct DraftTicket {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NlEntity {
+    pub text: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NlAnalysis {
+    pub language: String,
+    pub language_confidence: f64,
+    pub sentiment: f64,
+    pub entities: Vec<NlEntity>,
+    pub backend: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ExtractionReport {
     pub redacted_transcript: String,
     pub redaction: RedactionSummary,
+    pub nl_analysis: Option<NlAnalysis>,
     pub segment_count: usize,
     pub tickets: Vec<DraftTicket>,
 }
 
-/// Runs deterministic PII redaction followed by meeting-to-ticket extraction.
+/// Runs deterministic PII redaction followed by optional on-device Apple NaturalLanguage
+/// enrichment (on macOS) and meeting-to-ticket extraction.
 pub fn extract_tickets(raw_transcript: &str) -> ExtractionReport {
     let redaction_res = redact(raw_transcript);
     let mut counts_by_kind: BTreeMap<String, usize> = BTreeMap::new();
@@ -118,6 +136,19 @@ pub fn extract_tickets(raw_transcript: &str) -> ExtractionReport {
         total: redaction_res.findings.len(),
         counts_by_kind,
     };
+
+    // Run Apple NaturalLanguage.framework on the already PII-redacted text (macOS only; None on Linux).
+    let nl_analysis = run_apple_nl(&redaction_res.text);
+    let nl_people: Vec<String> = nl_analysis
+        .as_ref()
+        .map(|nl| {
+            nl.entities
+                .iter()
+                .filter(|e| e.kind == "person")
+                .map(|e| e.text.clone())
+                .collect()
+        })
+        .unwrap_or_default();
 
     let segments = parse_transcript(&redaction_res.text);
     let mut tickets = Vec::new();
@@ -143,7 +174,7 @@ pub fn extract_tickets(raw_transcript: &str) -> ExtractionReport {
 
             let kind = classify_kind(&clause, &segment_context_lower);
             let priority = classify_priority(&clause, &segment_context_lower);
-            let owner = extract_owner(&clause, segment.speaker.as_deref());
+            let owner = extract_owner(&clause, segment.speaker.as_deref(), &nl_people);
 
             let mut labels = vec![kind.as_label().to_string()];
             if priority == Priority::High {
@@ -183,9 +214,18 @@ pub fn extract_tickets(raw_transcript: &str) -> ExtractionReport {
     ExtractionReport {
         redacted_transcript: redaction_res.text,
         redaction,
+        nl_analysis,
         segment_count: segments.len(),
         tickets,
     }
+}
+
+fn run_apple_nl(redacted_text: &str) -> Option<NlAnalysis> {
+    if redacted_text.trim().is_empty() {
+        return None;
+    }
+    let raw_json = macos_local_ai::analyze_text_json(redacted_text).ok()?;
+    serde_json::from_str::<NlAnalysis>(&raw_json).ok()
 }
 
 /// Parses meeting transcripts supporting `[HH:MM] Speaker: text`, `Speaker: text`,
@@ -464,7 +504,7 @@ fn classify_priority(clause: &str, segment_context_lower: &str) -> Priority {
     Priority::Medium
 }
 
-fn extract_owner(clause: &str, speaker: Option<&str>) -> Option<String> {
+fn extract_owner(clause: &str, speaker: Option<&str>, nl_people: &[String]) -> Option<String> {
     // 1. Explicit @handle mention.
     for token in clause.split_whitespace() {
         let cleaned = token
@@ -480,6 +520,21 @@ fn extract_owner(clause: &str, speaker: Option<&str>) -> Option<String> {
         && speaker.is_some()
     {
         return speaker.map(ToString::to_string);
+    }
+
+    // 3. On macOS, match an Apple NaturalLanguage person entity directly addressed in the clause.
+    for person in nl_people {
+        let p_lower = person.to_ascii_lowercase();
+        if p_lower.len() >= 2
+            && (lower.starts_with(&format!("{p_lower},"))
+                || lower.starts_with(&format!("{p_lower} can "))
+                || lower.starts_with(&format!("{p_lower} could "))
+                || lower.starts_with(&format!("{p_lower} should "))
+                || lower.starts_with(&format!("{p_lower} will "))
+                || lower.contains(&format!("assign to {p_lower}")))
+        {
+            return Some(person.clone());
+        }
     }
 
     None
@@ -750,5 +805,19 @@ mod tests {
         let report = extract_tickets(transcript);
         assert_eq!(report.tickets.len(), 1);
         assert_eq!(report.tickets[0].kind, TicketKind::Feature);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn enriches_extraction_with_apple_natural_language() {
+        let transcript = "Marco, can you fix the database timeout before release?";
+        let report = extract_tickets(transcript);
+        let nl = report
+            .nl_analysis
+            .as_ref()
+            .expect("expected Apple NaturalLanguage analysis on macOS");
+        assert_eq!(nl.language, "en");
+        assert_eq!(report.tickets.len(), 1);
+        assert_eq!(report.tickets[0].owner.as_deref(), Some("Marco"));
     }
 }

@@ -18,7 +18,10 @@ pub struct IpcState {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 enum IpcCommand {
-    Capabilities,
+    Capabilities {
+        #[serde(default)]
+        locale: Option<String>,
+    },
     LoadDemo,
     Extract {
         transcript: String,
@@ -32,7 +35,10 @@ enum IpcCommand {
         tickets: Vec<DraftTicket>,
     },
     MicStart,
-    MicStop,
+    MicStop {
+        #[serde(default)]
+        locale: Option<String>,
+    },
 }
 
 /// Processes a single JSON command string from the UI and returns a JSON response.
@@ -76,13 +82,14 @@ fn attach_id(resp: &mut Value, req_id: Option<Value>) {
 
 fn dispatch_command(cmd: IpcCommand, state: &mut IpcState) -> Value {
     match cmd {
-        IpcCommand::Capabilities => {
-            let stt_status = stt::detect_stt_status();
+        IpcCommand::Capabilities { locale } => {
+            let stt_status = stt::detect_stt_status_for_locale(locale.as_deref());
             let gh_available = github::check_gh_available();
             json!({
                 "ok": true,
                 "cmd": "capabilities",
                 "live_mic_compiled": cfg!(feature = "live-mic"),
+                "macos_nl_available": cfg!(target_os = "macos"),
                 "stt": stt_status,
                 "gh_available": gh_available,
             })
@@ -156,7 +163,7 @@ fn dispatch_command(cmd: IpcCommand, state: &mut IpcState) -> Value {
             })
         }
         IpcCommand::MicStart => handle_mic_start(state),
-        IpcCommand::MicStop => handle_mic_stop(state),
+        IpcCommand::MicStop { locale } => handle_mic_stop(state, locale.as_deref()),
     }
 }
 
@@ -205,7 +212,7 @@ fn handle_mic_start(_state: &mut IpcState) -> Value {
 }
 
 #[cfg(feature = "live-mic")]
-fn handle_mic_stop(state: &mut IpcState) -> Value {
+fn handle_mic_stop(state: &mut IpcState, locale: Option<&str>) -> Value {
     let Some(recorder) = state.recorder.take() else {
         return json!({
             "ok": false,
@@ -226,7 +233,7 @@ fn handle_mic_stop(state: &mut IpcState) -> Value {
         });
     }
 
-    match stt::transcribe_wav_file(&wav_path) {
+    match stt::transcribe_wav_file_with_locale(&wav_path, locale) {
         Ok(stt_res) => {
             let report = extract_tickets(&stt_res.text);
             json!({
@@ -252,7 +259,7 @@ fn handle_mic_stop(state: &mut IpcState) -> Value {
 }
 
 #[cfg(not(feature = "live-mic"))]
-fn handle_mic_stop(_state: &mut IpcState) -> Value {
+fn handle_mic_stop(_state: &mut IpcState, _locale: Option<&str>) -> Value {
     json!({
         "ok": false,
         "cmd": "mic_stop",
